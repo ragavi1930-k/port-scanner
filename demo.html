@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Port Scanner</title>
+<style>
+  :root {
+    --bg: #0a0e0c;
+    --panel: #0f1512;
+    --border: #1e2a22;
+    --text: #c9e8d4;
+    --text-dim: #5a7a68;
+    --accent: #3ddc84;
+    --accent-dim: #1f7a4c;
+    --danger: #ff6b6b;
+    --amber: #ffb454;
+    --font-mono: 'SF Mono', 'Fira Code', Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    padding: 24px;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; }
+
+  .titlebar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-bottom: none;
+    border-radius: 8px 8px 0 0;
+  }
+  .dot { width: 11px; height: 11px; border-radius: 50%; }
+  .dot.r { background: #ff5f56; }
+  .dot.y { background: #ffbd2e; }
+  .dot.g { background: #27c93f; }
+  .titlebar span.label {
+    margin-left: 8px;
+    font-size: 12px;
+    color: var(--text-dim);
+    letter-spacing: 0.5px;
+  }
+
+  .term {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 0 0 8px 8px;
+    padding: 20px;
+    min-height: 380px;
+  }
+
+  .banner {
+    color: var(--accent);
+    font-size: 12px;
+    line-height: 1.4;
+    white-space: pre;
+    margin-bottom: 16px;
+    opacity: 0.85;
+  }
+
+  .controls {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+  .field {
+    flex: 1;
+    min-width: 140px;
+  }
+  .field label {
+    display: block;
+    font-size: 10px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 5px;
+  }
+  .field input {
+    width: 100%;
+    background: #0a0f0c;
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    padding: 8px 10px;
+    border-radius: 4px;
+    outline: none;
+  }
+  .field input:focus { border-color: var(--accent-dim); }
+
+  button#runBtn {
+    background: var(--accent);
+    color: #06170e;
+    border: none;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 13px;
+    padding: 0 20px;
+    border-radius: 4px;
+    cursor: pointer;
+    letter-spacing: 0.5px;
+    align-self: flex-end;
+    height: 36px;
+    margin-top: 19px;
+  }
+  button#runBtn:hover { background: #4fe895; }
+  button#runBtn:disabled { background: var(--accent-dim); cursor: not-allowed; }
+
+  .output {
+    font-size: 13px;
+    line-height: 1.7;
+    min-height: 180px;
+  }
+  .line { white-space: pre-wrap; }
+  .line .prompt { color: var(--accent-dim); }
+  .line.open { color: var(--accent); }
+  .line.closed { color: var(--text-dim); }
+  .line.header { color: var(--text); font-weight: 700; }
+  .line.dim { color: var(--text-dim); }
+
+  .cursor {
+    display: inline-block;
+    width: 7px;
+    height: 14px;
+    background: var(--accent);
+    animation: blink 1s step-end infinite;
+    vertical-align: middle;
+    margin-left: 2px;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .note {
+    margin-top: 18px;
+    font-size: 11px;
+    color: var(--text-dim);
+    border-top: 1px dashed var(--border);
+    padding-top: 12px;
+  }
+  .note b { color: var(--amber); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="titlebar">
+    <div class="dot r"></div><div class="dot y"></div><div class="dot g"></div>
+    <span class="label">port_scanner.py — localhost only</span>
+  </div>
+
+  <div class="term">
+    <div class="banner">┌──────────────────────────────┐
+│   NETWORK PORT SCANNER v1.0   │
+│   scan target: localhost only │
+└──────────────────────────────┘</div>
+
+    <div class="controls">
+      <div class="field">
+        <label>Target</label>
+        <input id="host" value="127.0.0.1" />
+      </div>
+      <div class="field">
+        <label>Port Range</label>
+        <input id="ports" value="1-1024" />
+      </div>
+      <button id="runBtn" onclick="runScan()">▶ SCAN</button>
+    </div>
+
+    <div class="output" id="output"></div>
+
+    <div class="note">
+      <b>Note:</b> this is a visual walkthrough of the scanner's behavior. The real <code>port_scanner.py</code> performs actual TCP <code>connect()</code> calls — run it locally with Python for a live scan of your own machine.
+    </div>
+  </div>
+</div>
+
+<script>
+const output = document.getElementById('output');
+const runBtn = document.getElementById('runBtn');
+
+// simulated "known" open ports for the demo, keyed by common service ports
+const SIM_OPEN = {
+  22: 'SSH', 80: 'HTTP', 443: 'HTTPS', 3306: 'MySQL', 631: 'IPP'
+};
+
+function addLine(text, cls) {
+  const el = document.createElement('div');
+  el.className = 'line' + (cls ? ' ' + cls : '');
+  el.textContent = text;
+  output.appendChild(el);
+  return el;
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function runScan() {
+  const host = document.getElementById('host').value || '127.0.0.1';
+  const portsRaw = document.getElementById('ports').value || '1-1024';
+  runBtn.disabled = true;
+  output.innerHTML = '';
+
+  let start = 1, end = 1024;
+  if (portsRaw.includes('-')) {
+    [start, end] = portsRaw.split('-').map(n => parseInt(n.trim(), 10));
+  }
+
+  const header = addLine('$ python3 port_scanner.py ' + host + ' -p ' + portsRaw, 'header');
+  header.querySelector && null;
+  await sleep(300);
+  addLine('==================================================', 'dim');
+  addLine('  Port Scanner Report', 'header');
+  addLine('==================================================', 'dim');
+  addLine('Target      : ' + host, 'dim');
+  addLine('Started at  : ' + new Date().toLocaleTimeString(), 'dim');
+  addLine('--------------------------------------------------', 'dim');
+  await sleep(200);
+
+  const scanningLine = addLine('scanning ports ' + start + '-' + end + ' ...', 'dim');
+  await sleep(600);
+  scanningLine.remove();
+
+  const found = Object.keys(SIM_OPEN)
+    .map(Number)
+    .filter(p => p >= start && p <= end)
+    .sort((a, b) => a - b);
+
+  if (found.length === 0) {
+    addLine('  No open ports found in the given range.', 'closed');
+  } else {
+    for (const port of found) {
+      await sleep(180);
+      addLine('  Port ' + String(port).padEnd(6) + ' OPEN    (' + SIM_OPEN[port] + ')', 'open');
+    }
+  }
+
+  await sleep(200);
+  addLine('--------------------------------------------------', 'dim');
+  addLine('Scan completed in ' + (0.3 + Math.random() * 0.6).toFixed(2) + ' seconds.', 'dim');
+  addLine('==================================================', 'dim');
+
+  const cursorLine = addLine('$', 'dim');
+  const cur = document.createElement('span');
+  cur.className = 'cursor';
+  cursorLine.appendChild(cur);
+
+  runBtn.disabled = false;
+}
+
+// auto-run once on load
+window.addEventListener('load', () => setTimeout(runScan, 400));
+</script>
+</body>
+</html>
